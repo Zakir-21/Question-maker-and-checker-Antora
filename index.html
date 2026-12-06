@@ -742,10 +742,12 @@
         <h3 class="font-bold text-base">পরীক্ষার লিংক তৈরি করার শেষ ধাপ</h3>
       </div>
       <div class="p-6 space-y-3 text-sm text-slate-700">
-        <p class="font-semibold">১) ডাউনলোড হওয়া পরীক্ষার HTML ফাইলটি খুঁজে নিন।</p>
-        <p>২) নিচের Netlify Drop লিংকে যান।</p>
-        <p>৩) ডাউনলোড করা HTML ফাইলটি সেখানে আপলোড/ড্রপ করুন। সাইট একটি ওয়েব লিংক দেবে—সেই লিংক শিক্ষার্থীদের পাঠান।</p>
-        <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" class="block text-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3">Netlify Drop খুলুন ↗</a>
+        <p class="font-semibold">১) পরীক্ষার HTML ফাইল ডাউনলোড হওয়ার পাশাপাশি কোড কপি করা হয়েছে।</p>
+        <p>২) GitHub Repository-এর HTML ফাইলের Edit লিংকটি নিচে পেস্ট করুন।</p>
+        <label for="github-editor-url" class="block text-xs font-bold text-slate-700">GitHub Editor লিংক</label>
+        <input id="github-editor-url" type="url" inputmode="url" placeholder="https://github.com/username/repository/edit/main/index.html" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+        <button type="button" onclick="openGithubEditorWithCode()" class="block w-full text-center rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold py-3">GitHub Editor খুলুন ↗</button>
+        <p class="text-xs text-slate-500">GitHub Editor খুললে ফাইলের কোডের জায়গায় ক্লিক করে Paste করুন (কম্পিউটারে Ctrl + V, মোবাইলে দীর্ঘক্ষণ চাপ দিয়ে Paste), তারপর Commit changes করুন।</p>
         <div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
           <strong>জেনে রাখুন:</strong> এই সহজ পদ্ধতিতে পরীক্ষার উত্তর HTML ফাইলে থাকে। Google Sheet-এ নম্বরের সারাংশ পাঠানো হয়, কিন্তু সম্পূর্ণ উত্তরপত্র/ইউনিক কোডের রিভিউ অন্য ডিভাইস থেকে দেখা যাবে না—এটি পরীক্ষার্থীর নিজের ব্রাউজারে থাকে।
         </div>
@@ -1204,6 +1206,52 @@
       document.getElementById('publish-help-modal').classList.add('hidden');
     }
 
+    // GitHub Editor-এ যাওয়ার আগে সর্বশেষ পরীক্ষার HTML কোড কপি করে রাখা হয়।
+    async function copyGeneratedExamHtml() {
+      if (!window.lastGeneratedExamHtml) return false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(window.lastGeneratedExamHtml);
+          return true;
+        }
+      } catch (err) { console.warn('Clipboard API unavailable', err); }
+      const temp = document.createElement('textarea');
+      temp.value = window.lastGeneratedExamHtml;
+      temp.setAttribute('readonly', '');
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch (err) { console.warn('Copy failed', err); }
+      temp.remove();
+      return copied;
+    }
+
+    async function openGithubEditorWithCode() {
+      const field = document.getElementById('github-editor-url');
+      const rawUrl = (field.value || '').trim();
+      let url;
+      try { url = new URL(rawUrl); } catch (_) {
+        showToast('সঠিক GitHub Editor লিংক দিন।');
+        field.focus();
+        return;
+      }
+      if (url.protocol !== 'https:' || url.hostname !== 'github.com' || !/^\/[^/]+\/[^/]+\/edit\//.test(url.pathname)) {
+        showToast('GitHub-এর repository Edit লিংক দিন।');
+        field.focus();
+        return;
+      }
+      // Popup-টি সরাসরি click handler থেকে খোলা হয়, যাতে browser সেটি ব্লক না করে।
+      const editorWindow = window.open(url.href, '_blank', 'noopener');
+      const copied = await copyGeneratedExamHtml();
+      if (!editorWindow) {
+        showToast(copied ? 'কোড কপি হয়েছে। পপ-আপ ব্লক হয়েছে—লিংকটি নতুন ট্যাবে খুলুন।' : 'পপ-আপ ব্লক হয়েছে এবং কোড কপি করা যায়নি।');
+        return;
+      }
+      showToast(copied ? 'কোড কপি হয়েছে। GitHub Editor-এ Paste করে Commit changes করুন।' : 'GitHub Editor খোলা হয়েছে, তবে কোড কপি হয়নি—আবার চেষ্টা করুন।');
+    }
+
     function confirmDownloadExamHtml(e) {
       e.preventDefault();
       const minutes = parseInt(document.getElementById('export-timer-minutes').value, 10) || 25;
@@ -1546,6 +1594,12 @@
 </body>
 </html>`;
 
+      // একই generated HTML কোড ডাউনলোড এবং GitHub Editor-এ কপি—দুই কাজেই ব্যবহৃত হবে।
+      window.lastGeneratedExamHtml = examHtml;
+      copyGeneratedExamHtml().then(copied => {
+        if (!copied) showToast('ফাইল ডাউনলোড হয়েছে; কোড কপি করতে GitHub Editor বাটনে আবার ক্লিক করুন।');
+      });
+
       const blob = new Blob([examHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1556,7 +1610,7 @@
       document.body.removeChild(a);
       // মোবাইল ব্রাউজারকে ডাউনলোড শুরু করার সময় দিতে Blob URL কিছুক্ষণ পরে revoke করা হয়।
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      showToast('পরীক্ষার ফাইল ডাউনলোড হয়েছে। এখন ওয়েব লিংক বানানোর নির্দেশনা দেখুন।');
+      showToast('পরীক্ষার ফাইল ডাউনলোড হয়েছে এবং কোড কপি করার চেষ্টা করা হয়েছে।');
       document.getElementById('publish-help-modal').classList.remove('hidden');
     }
 
