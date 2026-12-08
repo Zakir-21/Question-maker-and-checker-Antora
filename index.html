@@ -724,6 +724,17 @@
             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 font-bold text-lg" />
           <p class="text-xs text-slate-500 mt-1.5">উদাহরণ: ২৫ লিখলে ২৫ মিনিটের কাউন্টডাউন টাইমার সেট হবে। সময় শেষ হলে অটোমেটিক সাবমিট হয়ে যাবে।</p>
         </div>
+        <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 space-y-2">
+          <p class="text-sm font-bold text-slate-800">ফলাফল পদ্ধতি নির্বাচন করুন</p>
+          <label class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer">
+            <input type="radio" name="exam-result-mode" value="qr" checked class="mt-1 text-blue-600">
+            <span><strong class="block text-sm text-slate-800">১) QR + Unique code</strong><span class="block text-xs text-slate-500">বর্তমান পদ্ধতি—QR/VDF ছবি ও ইউনিক কোড।</span></span>
+          </label>
+          <label class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-emerald-200 cursor-pointer">
+            <input type="radio" name="exam-result-mode" value="direct" class="mt-1 text-emerald-600">
+            <span><strong class="block text-sm text-slate-800">২) Direct Answer</strong><span class="block text-xs text-slate-500">ফলাফল পপ-আপ, Preview-তে সবুজ/লাল/হলুদ রিভিউ এবং ফলাফলের ইমেজ অটো-ডাউনলোড।</span></span>
+          </label>
+        </div>
         <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
           <button type="button" onclick="closeDownloadExamModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">বাতিল</button>
           <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-xs">
@@ -1255,12 +1266,13 @@
     function confirmDownloadExamHtml(e) {
       e.preventDefault();
       const minutes = parseInt(document.getElementById('export-timer-minutes').value, 10) || 25;
+      const mode = document.querySelector('input[name="exam-result-mode"]:checked')?.value || 'qr';
       closeDownloadExamModal();
-      downloadInteractiveExamHtml(minutes * 60);
+      downloadInteractiveExamHtml(minutes * 60, mode);
     }
 
     // ইন্টারেক্টিভ অনলাইন পরীক্ষা HTML ডাউনলোড ফাংশন (নাম/রোল এন্ট্রি + পপ-আপ রেজাল্ট + Google Sheet ইন্টিগ্রেশন)
-    function downloadInteractiveExamHtml(totalSeconds) {
+    function downloadInteractiveExamHtml(totalSeconds, resultMode = 'qr') {
       const selectedObjects = state.selectedIds.map(id => questionBank.find(q => q.id === id)).filter(Boolean);
       const mcqQuestions = selectedObjects.filter(q => q.type === 'MCQ');
 
@@ -1374,6 +1386,23 @@
         <div id="result-vdf" class="flex justify-center my-5"></div><p class="text-xs text-slate-500">ইউনিক কোড: <strong id="generated-unique-code" class="font-mono text-slate-900"></strong></p>
         <p id="vdf-download-status" class="text-xs text-emerald-700 mt-2">VDF-10 ছবি তৈরি হচ্ছে...</p><button type="button" onclick="downloadResultVdf()" class="mt-4 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm">VDF-10 ছবিগুলো আবার ডাউনলোড করুন</button>
       </section>
+      <section id="direct-result-panel" class="hidden fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-sm p-4 flex items-center justify-center"><div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-2xl p-5 shadow-2xl text-left">
+        <h2 class="text-xl font-bold text-slate-900 text-center">পরীক্ষার ফলাফল</h2>
+        <div class="grid grid-cols-3 gap-2 mt-4">
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-center"><p class="text-xs font-bold text-emerald-800">Correct Answer</p><p id="direct-correct-count" class="text-2xl font-extrabold text-emerald-700">০</p></div>
+          <div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-center"><p class="text-xs font-bold text-rose-800">Wrong Answer</p><p id="direct-wrong-count" class="text-2xl font-extrabold text-rose-700">০</p></div>
+          <div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-center"><p class="text-xs font-bold text-amber-800">No Answer</p><p id="direct-no-answer-count" class="text-2xl font-extrabold text-amber-700">০</p></div>
+        </div>
+        <button type="button" onclick="openDirectPreview()" class="w-full mt-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold">Preview — সম্পূর্ণ প্রশ্নপত্র দেখুন</button>
+        <p id="direct-image-status" class="text-center text-xs text-slate-500 mt-3">ফলাফলের ইমেজ ডাউনলোড হচ্ছে...</p>
+      </div></section>
+    </div>
+  </div>
+  <div id="direct-preview-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/80 p-2 sm:p-5">
+    <div class="max-w-4xl mx-auto h-full bg-slate-100 rounded-2xl overflow-hidden flex flex-col">
+      <div class="bg-slate-900 text-white p-4 flex items-center justify-between gap-3"><h2 class="font-bold">প্রশ্নপত্র Preview — উত্তর যাচাই</h2><button onclick="closeDirectPreview()" class="px-4 py-2 rounded-lg bg-white/15 font-bold">বন্ধ করুন ✕</button></div>
+      <div class="p-3 flex flex-wrap gap-3 text-xs font-bold bg-white border-b"><span class="text-emerald-700">🟢 সঠিক উত্তর</span><span class="text-rose-700">🔴 ভুল উত্তর</span><span class="text-amber-700">🟡 উত্তর দেওয়া হয়নি</span></div>
+      <div id="direct-preview-content" class="overflow-y-auto p-3 sm:p-5 space-y-3"></div>
     </div>
   </div>
 
@@ -1384,6 +1413,7 @@
     async function vdfHash(bytes){return new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));}
     const questions = ${safeDataJson};
     const GOOGLE_SCRIPT_URL = "${scriptUrl}";
+    const RESULT_MODE = ${JSON.stringify(resultMode)};
     const EXAM_STORAGE_KEY = "locus_exam_results_${String(cfg.examName).replace(/[^a-zA-Z0-9_-]/g, "_")}_${String(cfg.subject).replace(/[^a-zA-Z0-9_-]/g, "_")}";
     const initialSeconds = ${totalSeconds};
     let remainingSeconds = ${totalSeconds};
@@ -1515,21 +1545,64 @@
       const uniqueCode='LQ-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase():Math.random().toString(36).slice(2,14).toUpperCase());
       const record={examName:${JSON.stringify(cfg.examName)},subject:${JSON.stringify(cfg.subject)},name:studentName,roll:studentRoll,correct:correctCount,wrong:wrongCount,total:questions.length,attempted:attemptedCount,timeTaken,uniqueCode,submittedAt:new Date().toISOString(),review};
       try{const records=JSON.parse(localStorage.getItem(EXAM_STORAGE_KEY)||'{}');records[uniqueCode]=record;localStorage.setItem(EXAM_STORAGE_KEY,JSON.stringify(records));}catch(err){console.warn('Local result storage unavailable',err);}
-      document.getElementById('submit-exam-btn').classList.add('hidden');document.getElementById('vdf-result-panel').classList.remove('hidden');
-      document.getElementById('generated-unique-code').textContent=uniqueCode;
-      const vdfHost=document.getElementById('result-vdf');vdfHost.innerHTML='';
-      const vdfStatus=document.getElementById('vdf-download-status');vdfStatus.textContent='VDF-10 Auto Mode: ছবি তৈরি হচ্ছে...';
-      window.vdfGenerated=[];
-      createVdf10Images(new TextEncoder().encode(JSON.stringify(record)),uniqueCode).then(items=>{
-        window.vdfGenerated=items;
-        items.forEach((item,i)=>{const a=document.createElement('a');a.href=item.url;a.download=item.name;a.className='inline-flex m-1 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold';a.textContent='ছবি '+(i+1)+' / '+items.length+' ডাউনলোড';vdfHost.appendChild(a);});
-        vdfStatus.textContent='VDF-10 তৈরি হয়েছে: '+items.length+'টি JPG ছবি। সব ছবি ডাউনলোড করে একই সঙ্গে Decoder-এ আপলোড করুন।';
-        downloadResultVdf();
-      }).catch(err=>{console.error('VDF-10 generation failed',err);vdfStatus.textContent='VDF তৈরি করা যায়নি: '+(err.message||'অজানা সমস্যা');});
-
-      sendResultToGoogleSheet({name:studentName,roll:studentRoll,correct:correctCount,wrong:wrongCount,total:questions.length,attempted:attemptedCount,timeTaken,uniqueCode,examName:${JSON.stringify(cfg.examName)},subject:${JSON.stringify(cfg.subject)}});
+      document.getElementById('submit-exam-btn').classList.add('hidden');
+      if(RESULT_MODE==='direct'){
+        document.getElementById('direct-result-panel').classList.remove('hidden');
+        document.getElementById('direct-correct-count').textContent=toBn(correctCount);
+        document.getElementById('direct-wrong-count').textContent=toBn(wrongCount);
+        document.getElementById('direct-no-answer-count').textContent=toBn(questions.length-attemptedCount);
+        generateDirectResultImage(correctCount,wrongCount,questions.length-attemptedCount);
+      } else {
+        document.getElementById('vdf-result-panel').classList.remove('hidden');
+        document.getElementById('generated-unique-code').textContent=uniqueCode;
+        const vdfHost=document.getElementById('result-vdf');vdfHost.innerHTML='';
+        const vdfStatus=document.getElementById('vdf-download-status');vdfStatus.textContent='VDF-10 Auto Mode: ছবি তৈরি হচ্ছে...';
+        window.vdfGenerated=[];
+        createVdf10Images(new TextEncoder().encode(JSON.stringify(record)),uniqueCode).then(items=>{
+          window.vdfGenerated=items;
+          items.forEach((item,i)=>{const a=document.createElement('a');a.href=item.url;a.download=item.name;a.className='inline-flex m-1 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold';a.textContent='ছবি '+(i+1)+' / '+items.length+' ডাউনলোড';vdfHost.appendChild(a);});
+          vdfStatus.textContent='VDF-10 তৈরি হয়েছে: '+items.length+'টি JPG ছবি। সব ছবি ডাউনলোড করে একই সঙ্গে Decoder-এ আপলোড করুন.';
+          downloadResultVdf();
+        }).catch(err=>{console.error('VDF-10 generation failed',err);vdfStatus.textContent='VDF তৈরি করা যায়নি: '+(err.message||'অজানা সমস্যা');});
+      }
+      sendResultToGoogleSheet({name:studentName,roll:studentRoll,correct:correctCount,wrong:wrongCount,noAnswer:questions.length-attemptedCount,total:questions.length,attempted:attemptedCount,timeTaken,uniqueCode,examName:${JSON.stringify(cfg.examName)},subject:${JSON.stringify(cfg.subject)}});
       window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
     }
+    function openDirectPreview(){
+      const host=document.getElementById('direct-preview-content');
+      host.innerHTML=questions.map((q,i)=>{
+        const chosen=answeredMap[i],answered=chosen!==undefined,correct=(q.correctIndex??0),ok=answered&&chosen===correct;
+        const state= !answered?'unanswered':(ok?'correct':'wrong');
+        const cardClass=state==='correct'?'border-emerald-400 bg-emerald-50':(state==='wrong'?'border-rose-400 bg-rose-50':'border-amber-400 bg-amber-50');
+        const badge=state==='correct'?'Correct Answer ✓':(state==='wrong'?'Wrong Answer ✕':'No Answer');
+        const opts=(q.options||[]).map((opt,j)=>{
+          const isCorrect=j===correct,isChosen=chosen===j;
+          const cls=isCorrect?'border-emerald-500 bg-emerald-100 text-emerald-900':(isChosen?'border-rose-500 bg-rose-100 text-rose-900':'border-slate-200 bg-white text-slate-700');
+          const tag=isCorrect?'সঠিক উত্তর ✓':(isChosen?'আপনার ভুল উত্তর ✕':'');
+          return \`<div class="flex items-center gap-2 rounded-xl border-2 \${cls} p-3 text-sm"><span class="font-bold">\${optLabels[j]||''}.</span><span class="flex-1">\${escapePreviewText(opt)}</span><strong class="text-xs">\${tag}</strong></div>\`;
+        }).join('');
+        return \`<article class="rounded-2xl border-2 \${cardClass} p-4"><div class="flex justify-between items-start gap-2 mb-3"><h3 class="font-bold text-slate-900">\${toBn(i+1)}। \${escapePreviewText(q.stem)}</h3><span class="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-bold">\${badge}</span></div>\${q.image?\`<img src="\${q.image}" class="max-h-48 rounded-xl border border-slate-200 object-contain mb-3">\`:''}<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">\${opts}</div></article>\`;
+      }).join('');
+      document.getElementById('direct-preview-modal').classList.remove('hidden');
+    }
+    function closeDirectPreview(){document.getElementById('direct-preview-modal').classList.add('hidden');}
+    function escapePreviewText(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+    function generateDirectResultImage(correct,wrong,unanswered){
+      const status=document.getElementById('direct-image-status');
+      try{
+        const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=700;const ctx=canvas.getContext('2d');
+        const grad=ctx.createLinearGradient(0,0,1200,700);grad.addColorStop(0,'#0f172a');grad.addColorStop(1,'#1e3a8a');ctx.fillStyle=grad;ctx.fillRect(0,0,1200,700);
+        ctx.fillStyle='rgba(255,255,255,.08)';ctx.beginPath();ctx.roundRect(55,55,1090,590,36);ctx.fill();
+        ctx.textAlign='center';ctx.fillStyle='#ffffff';ctx.font='bold 54px sans-serif';ctx.fillText('EXAM RESULT',600,155);
+        ctx.font='28px sans-serif';ctx.fillStyle='#cbd5e1';ctx.fillText(${JSON.stringify(cfg.examName)},600,210);
+        const cards=[{x:95,label:'Correct Answer',n:correct,color:'#10b981',bg:'#064e3b'},{x:425,label:'Wrong Answer',n:wrong,color:'#fb7185',bg:'#881337'},{x:755,label:'No Answer',n:unanswered,color:'#fbbf24',bg:'#78350f'}];
+        cards.forEach(c=>{ctx.fillStyle=c.bg;ctx.beginPath();ctx.roundRect(c.x,285,300,230,28);ctx.fill();ctx.fillStyle=c.color;ctx.font='bold 27px sans-serif';ctx.fillText(c.label,c.x+150,355);ctx.fillStyle='#ffffff';ctx.font='bold 82px sans-serif';ctx.fillText(String(c.n),c.x+150,455);});
+        ctx.fillStyle='#cbd5e1';ctx.font='22px sans-serif';ctx.fillText('Name: '+studentName+'   |   Roll: '+studentRoll,600,585);
+        ctx.fillStyle='#94a3b8';ctx.font='18px sans-serif';ctx.fillText('Generated automatically after submission',600,625);
+        canvas.toBlob(blob=>{if(!blob){status.textContent='ইমেজ তৈরি করা যায়নি।';return;}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Exam_Result_'+String(studentRoll).replace(/[^a-zA-Z0-9_-]/g,'_')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='ফলাফলের ইমেজ স্বয়ংক্রিয়ভাবে ডাউনলোড হয়েছে।';},'image/png');
+      }catch(err){console.error(err);status.textContent='ইমেজ তৈরি করা যায়নি: '+(err.message||'ত্রুটি');}
+    }
+
     async function createVdf10Images(payload,uniqueCode){
       if(payload.length>10000000)throw new Error('সর্বোচ্চ ১০ MB ডেটা সমর্থিত।');
       const hash=await vdfHash(payload),packageBytes=crypto.getRandomValues(new Uint8Array(16));
