@@ -733,6 +733,12 @@
             class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 font-bold text-lg" />
           <p class="text-xs text-slate-500 mt-1.5">উদাহরণ: ২৫ লিখলে ২৫ মিনিটের কাউন্টডাউন টাইমার সেট হবে। সময় শেষ হলে অটোমেটিক সাবমিট হয়ে যাবে।</p>
         </div>
+        <div>
+          <label for="export-exam-date" class="block text-sm font-bold text-slate-700 mb-1.5">পরীক্ষার তারিখ (ঐচ্ছিক)</label>
+          <input type="date" id="export-exam-date"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 font-bold" />
+          <p class="text-xs text-slate-500 mt-1.5">তারিখ নির্ধারণ করলে ওই দিন ছাড়া অন্য কোনো দিনে পরীক্ষার্থী পরীক্ষা শুরু করতে পারবে না। ফাঁকা রাখলে যেকোনো দিন পরীক্ষা দেওয়া যাবে।</p>
+        </div>
         <div class="rounded-xl border border-blue-100 bg-blue-50/70 p-3 space-y-2">
           <p class="text-sm font-bold text-slate-800">ফলাফল পদ্ধতি নির্বাচন করুন</p>
           <label class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer">
@@ -1293,11 +1299,12 @@
     function confirmDownloadExamHtml(e) {
       e.preventDefault();
       const minutes = parseInt(document.getElementById('export-timer-minutes').value, 10) || 25;
+      const examDate = document.getElementById('export-exam-date').value || '';
       const mode = document.querySelector('input[name="exam-result-mode"]:checked')?.value || 'qr';
       closeDownloadExamModal();
       const shouldAlsoPrint = exportAndPrintAfterDownload;
       exportAndPrintAfterDownload = false;
-      downloadInteractiveExamHtml(minutes * 60, mode, shouldAlsoPrint);
+      downloadInteractiveExamHtml(minutes * 60, mode, shouldAlsoPrint, examDate);
       if (shouldAlsoPrint) triggerPrintPaper();
     }
 
@@ -1346,7 +1353,7 @@
 
     // ইন্টারেক্টিভ অনলাইন পরীক্ষা HTML ডাউনলোড ফাংশন (নাম/রোল এন্ট্রি + পপ-আপ রেজাল্ট + Google Sheet ইন্টিগ্রেশন)
     // includeWrittenSections=true হলে একই HTML-এ PDF-ধাঁচের লিখিত প্রশ্নও যুক্ত হয়।
-    function downloadInteractiveExamHtml(totalSeconds, resultMode = 'qr', includeWrittenSections = false) {
+    function downloadInteractiveExamHtml(totalSeconds, resultMode = 'qr', includeWrittenSections = false, examDate = '') {
       const selectedObjects = state.selectedIds.map(id => questionBank.find(q => q.id === id)).filter(Boolean);
       const mcqQuestions = selectedObjects.filter(q => q.type === 'MCQ');
       const writtenPaperHtml = includeWrittenSections ? buildWrittenPaperHtmlForExport() : '';
@@ -1393,6 +1400,16 @@
   </style>
 </head>
 <body class="min-h-screen pb-16">
+
+  <div id="date-lock-screen" class="hidden min-h-screen flex items-center justify-center p-5 bg-slate-100">
+    <div class="max-w-md w-full bg-white rounded-2xl shadow-xl border border-rose-200 p-7 text-center">
+      <div class="text-4xl mb-3">🔒</div>
+      <h1 class="text-xl font-bold text-rose-700">পরীক্ষা দেওয়ার সময় নয়</h1>
+      <p class="text-sm text-slate-600 mt-2">এই পরীক্ষা নির্ধারিত তারিখ ছাড়া দেওয়া যাবে না।</p>
+      <p class="mt-4 rounded-xl bg-rose-50 border border-rose-100 px-4 py-3 text-sm font-bold text-rose-800">নির্ধারিত তারিখ: <span id="allowed-exam-date-display"></span></p>
+      <p class="text-xs text-slate-500 mt-3">নির্ধারিত তারিখে আবার প্রবেশ করুন।</p>
+    </div>
+  </div>
 
   <!-- STEP 1: STUDENT ENTRY SCREEN (নাম ও রোল এন্ট্রি স্ক্রিন) -->
   <div id="entry-screen" class="min-h-screen flex items-center justify-center p-4 bg-slate-100">
@@ -1515,6 +1532,7 @@
     const RESULT_MODE = ${JSON.stringify(resultMode)};
     const EXAM_STORAGE_KEY = "locus_exam_results_${String(cfg.examName).replace(/[^a-zA-Z0-9_-]/g, "_")}_${String(cfg.subject).replace(/[^a-zA-Z0-9_-]/g, "_")}";
     const initialSeconds = ${totalSeconds};
+    const ALLOWED_EXAM_DATE = ${JSON.stringify(examDate)};
     let remainingSeconds = ${totalSeconds};
     let timerInterval = null;
     let examEnded = false;
@@ -1534,8 +1552,37 @@
       return padBn(m) + ':' + padBn(s);
     }
 
+    function getLocalDateKey(date = new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return \`\${year}-\${month}-\${day}\`;
+    }
+
+    function isAllowedExamDate() {
+      return !ALLOWED_EXAM_DATE || getLocalDateKey() === ALLOWED_EXAM_DATE;
+    }
+
+    function enforceExamDate() {
+      if (!ALLOWED_EXAM_DATE || isAllowedExamDate()) return;
+      const entry = document.getElementById('entry-screen');
+      const lock = document.getElementById('date-lock-screen');
+      const display = document.getElementById('allowed-exam-date-display');
+      if (entry) entry.classList.add('hidden');
+      if (display) {
+        const parts = ALLOWED_EXAM_DATE.split('-');
+        display.textContent = parts.length === 3 ? \`\${parts[2]}-\${parts[1]}-\${parts[0]}\` : ALLOWED_EXAM_DATE;
+      }
+      if (lock) lock.classList.remove('hidden');
+    }
+
     function startExam(e) {
       e.preventDefault();
+      if (!isAllowedExamDate()) {
+        enforceExamDate();
+        alert('এই পরীক্ষা শুধু নির্ধারিত তারিখেই দেওয়া যাবে।');
+        return;
+      }
       studentName = document.getElementById('student-name').value.trim();
       studentRoll = document.getElementById('student-roll').value.trim();
 
@@ -1552,6 +1599,8 @@
       startTimer();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+
+    enforceExamDate();
 
     function updateHeaderStats() {
       const answeredCount = Object.keys(answeredMap).length;
